@@ -152,27 +152,33 @@ export const useTwinStore = create((set, get) => ({
     }
   },
 
-  sendCopilotMessage: async (message) => {
-    const { conversationHistory } = get();
-    
+  sendCopilotMessage: async (message, options = {}) => {
+    const { conversationHistory, twinState } = get();
+    const model = options.model ?? 'llama3';
+
     try {
       const response = await fetch(`${API_BASE}/copilot/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, conversationHistory }),
+        body: JSON.stringify({
+          message,
+          twinState: twinState || {},
+          model,
+        }),
       });
       const result = await response.json();
-      
+      const assistantText = result.reply ?? result.response ?? '';
+
       // Update conversation history
       set({
         conversationHistory: [
           ...conversationHistory,
           { role: 'user', content: message },
-          { role: 'assistant', content: result.response },
+          { role: 'assistant', content: assistantText },
         ],
       });
-      
-      return result;
+
+      return { ...result, response: assistantText };
     } catch (err) {
       console.error('Copilot error:', err);
       throw err;

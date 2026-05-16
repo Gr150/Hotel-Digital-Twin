@@ -115,6 +115,9 @@ function CopilotChat() {
   const [isLoading, setIsLoading] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(true);
+  const [selectedModel, setSelectedModel] = useState('llama3');
+  const [availableModels, setAvailableModels] = useState(['llama3']);
+  const [lastReplyModel, setLastReplyModel] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   
@@ -132,7 +135,24 @@ function CopilotChat() {
   useEffect(() => {
     scrollToBottom();
   }, [conversationHistory, scrollToBottom]);
-  
+
+  useEffect(() => {
+    fetch('/api/copilot/models')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.models?.length > 0) {
+          setAvailableModels(data.models);
+          setSelectedModel(data.default || data.models[0]);
+        }
+        if (data.warning) {
+          setLastReplyModel('fallback');
+        }
+      })
+      .catch(() => {
+        // Ollama not running — stay on default
+      });
+  }, []);
+
   // Fetch context-aware suggestions
   const fetchSuggestions = useCallback(async () => {
     try {
@@ -168,7 +188,8 @@ function CopilotChat() {
     setShowSuggestions(false);
     
     try {
-      const result = await sendCopilotMessage(message);
+      const result = await sendCopilotMessage(message, { model: selectedModel });
+      if (result?.model) setLastReplyModel(result.model);
       if (result?.actionExecuted) {
         loadTwinState();
       }
@@ -190,7 +211,8 @@ function CopilotChat() {
     setShowSuggestions(false);
     
     try {
-      const result = await sendCopilotMessage(prompt);
+      const result = await sendCopilotMessage(prompt, { model: selectedModel });
+      if (result?.model) setLastReplyModel(result.model);
       if (result?.actionExecuted) {
         loadTwinState();
       }
@@ -223,7 +245,7 @@ function CopilotChat() {
       <div className="copilot-header">
         <div className="copilot-title">
           <CopilotIcon />
-          <span>HVAC Operations Copilot</span>
+          <span>BuildSense Copilot</span>
         </div>
         {conversationHistory.length > 0 && (
           <button
@@ -322,6 +344,48 @@ function CopilotChat() {
       </div>
       
       {/* Input area */}
+      {/* Model selector */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          marginBottom: '8px',
+          fontSize: '12px',
+          padding: '0 1rem',
+        }}
+      >
+        <label htmlFor="model-select" style={{ color: '#888' }}>
+          Model:
+        </label>
+        <select
+          id="model-select"
+          value={selectedModel}
+          onChange={(e) => setSelectedModel(e.target.value)}
+          style={{
+            background: '#0f1a14',
+            color: '#fff',
+            border: '1px solid #333',
+            borderRadius: '4px',
+            padding: '2px 6px',
+            fontSize: '12px',
+            cursor: 'pointer',
+          }}
+        >
+          {availableModels.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <span
+          style={{
+            color: lastReplyModel === 'fallback' ? '#ff6b6b' : '#4caf50',
+          }}
+        >
+          {lastReplyModel === 'fallback' ? '⚠ offline' : '● live'}
+        </span>
+      </div>
       <form className="chat-input" onSubmit={handleSubmit}>
         <input
           ref={inputRef}

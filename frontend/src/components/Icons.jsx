@@ -1,5 +1,5 @@
 /**
- * SVG Icon Components for HVAC Digital Twin
+ * SVG Icon Components for BuildSense Digital Twin
  * Provides professional vector icons for the UI
  */
 

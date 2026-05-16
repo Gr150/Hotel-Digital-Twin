@@ -108,7 +108,7 @@ function Car({ position, rotation = 0, color }) {
       
       {/* Windows */}
       <Box args={[1.1, 0.35, 0.92]} position={[0.1, 0.97, 0]}>
-        <meshStandardMaterial color="#1a1a2e" metalness={0.9} roughness={0.1} />
+        <meshStandardMaterial color="#0f1a14" metalness={0.9} roughness={0.1} />
       </Box>
       
       {/* Wheels */}
@@ -520,23 +520,117 @@ function Landscape() {
   );
 }
 
-// Color mapping for zone status
+// Color mapping for zone status (slate-green theme)
 const getZoneColor = (temp, co2, status) => {
   if (status === 'alarm') return '#ff4444';
   if (status === 'warning') return '#ffaa00';
-  
-  // Temperature-based coloring (blue=cool, green=comfortable, red=warm)
-  if (temp < 70) return '#4488ff';
+
+  if (temp < 70) return '#00b368';
   if (temp > 76) return '#ff6644';
-  return '#44cc44';
+  return '#00e5a0';
 };
 
 // Get CO2 indicator color
 const getCO2Color = (co2) => {
   if (co2 > 1000) return '#ff4444';
   if (co2 > 800) return '#ffaa00';
-  return '#44cc44';
+  return '#00e5a0';
 };
+
+const WINDOW_KEYWORDS = ['window', 'glass', 'glazing'];
+const WINDOW_LIGHTS_ON = { hex: 0xffffcc, emissive: 0xffffaa, intensity: 0.8 };
+const WINDOW_LIGHTS_OFF = { hex: 0x111a22, emissive: 0x000000, intensity: 0 };
+
+/** Floor mesh tint from twin `zones` (status + per-zone lighting). */
+export function updateFloorColours(model, zones) {
+  if (!model || !zones?.length) return;
+
+  const floorBodyKeywords = {
+    '0': ['ground', 'floor_0', 'storey_0', 'level_0', 'base', 'bottom'],
+    '1': ['floor_1', 'storey_1', 'level_1', 'first'],
+    '2': ['floor_2', 'storey_2', 'level_2', 'second'],
+    '3': ['floor_3', 'storey_3', 'level_3', 'third', 
+          'plant', 'roof', 'top'],
+  };
+
+  zones.forEach((zone) => {
+    const lightsOn = zone.lightsOn !== false;
+    let colourHex = 0x111111;
+    if (lightsOn) {
+      if (zone.type === 'plant') colourHex = 0x4488ff;
+      else if (zone.status === 'warning') colourHex = 0xffaa00;
+      else if (zone.status === 'fault' || zone.status === 'alarm') colourHex = 0xff3333;
+      else if (zone.status === 'offline') colourHex = 0x444444;
+      else colourHex = 0x00e5a0;
+    }
+    const emissiveIntensity = lightsOn ? 0.15 : 0;
+    const keywords = floorBodyKeywords[String(zone.floor)] || [];
+
+    model.traverse((child) => {
+      if (!child.isMesh) return;
+      const name = child.name.toLowerCase();
+      
+      if (WINDOW_KEYWORDS.some(w => name.includes(w))) return;
+      
+      const matches = keywords.some((k) => name.includes(k));
+      if (!matches) return;
+      
+      const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+      if (!srcMat) return;
+      const mat = srcMat.clone();
+      if (Array.isArray(child.material)) child.material = [mat];
+      else child.material = mat;
+      mat.color.setHex(colourHex);
+      if (mat.emissive) {
+        mat.emissive.setHex(colourHex);
+        mat.emissiveIntensity = emissiveIntensity;
+      }
+    });
+  });
+
+  const buildingBox = new THREE.Box3().setFromObject(model);
+  const buildingHeight = buildingBox.max.y - buildingBox.min.y;
+  const floorHeight = buildingHeight / 5; // 5 floors
+
+  model.traverse((child) => {
+    if (!child.isMesh) return;
+    const name = child.name.toLowerCase();
+    const isWindow = WINDOW_KEYWORDS.some(w => name.includes(w));
+    if (!isWindow) return;
+
+    const meshBox = new THREE.Box3().setFromObject(child);
+    const meshCentreY = (meshBox.min.y + meshBox.max.y) / 2;
+    const relativeY = meshCentreY - buildingBox.min.y;
+    const floorIndex = Math.floor(relativeY / floorHeight);
+
+    // Map visual floor index to zone floor number
+    const floorMap = { 0: '0', 1: '1', 2: '2', 3: '3', 4: null };
+    const floorKey = floorMap[floorIndex];
+
+    if (floorKey === null || floorKey === undefined) return; // roof, skip
+
+    // Find the first zone matching this floor
+    const zone = zones.find(z => String(z.floor) === floorKey);
+    if (!zone) return;
+
+    const windowColour = zone.lightsOn
+      ? WINDOW_LIGHTS_ON
+      : WINDOW_LIGHTS_OFF;
+
+    const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+    if (!srcMat) return;
+    const mat = srcMat.clone();
+    
+    mat.color.setHex(windowColour.hex);
+    mat.emissive.setHex(windowColour.emissive);
+    mat.emissiveIntensity = windowColour.intensity;
+    mat.transparent = true;
+    mat.opacity = zone.lightsOn ? 0.9 : 0.5;
+
+    if (Array.isArray(child.material)) child.material = [mat];
+    else child.material = mat;
+  });
+}
 
 function ZoneBox({ zone, telemetry, alerts, isSelected, onClick }) {
   const meshRef = useRef();
@@ -636,7 +730,7 @@ function AHUBox({ ahu, telemetry, isSelected, onClick }) {
         onClick={(e) => { e.stopPropagation(); onClick(ahu.id); }}
       >
         <meshStandardMaterial
-          color={isSelected ? '#00aaff' : '#666688'}
+          color={isSelected ? '#00e5a0' : '#1a3a24'}
           metalness={0.5}
           roughness={0.3}
         />
@@ -652,7 +746,7 @@ function AHUBox({ ahu, telemetry, isSelected, onClick }) {
       <Text
         position={[0, 1.5, 2.6]}
         fontSize={1}
-        color="#88ff88"
+        color="#00b368"
         anchorX="center"
       >
         {power.toFixed(1)} kW
@@ -673,7 +767,7 @@ function ChillerBox({ chiller, telemetry, isSelected, onClick }) {
         onClick={(e) => { e.stopPropagation(); onClick(chiller.id); }}
       >
         <meshStandardMaterial
-          color={isSelected ? '#00ccff' : '#4488aa'}
+          color={isSelected ? '#00e5a0' : '#1a3a24'}
           metalness={0.6}
           roughness={0.2}
         />
@@ -689,7 +783,7 @@ function ChillerBox({ chiller, telemetry, isSelected, onClick }) {
       <Text
         position={[0, 2.5, 2.1]}
         fontSize={1}
-        color="#88ffff"
+        color="#00e5a0"
         anchorX="center"
       >
         {(load * 100).toFixed(0)}% Load
@@ -732,7 +826,7 @@ function FloorPlate({ floor, yPosition }) {
       position={[20, yPosition, 10]}
     >
       <meshStandardMaterial
-        color="#334455"
+        color="#1a3324"
         transparent
         opacity={0.3}
       />
@@ -740,14 +834,57 @@ function FloorPlate({ floor, yPosition }) {
   );
 }
 
+function BillboardLabel({ zone, temp, co2, pos, height }) {
+  const groupRef = useRef();
+  
+  useFrame(({ camera }) => {
+    if (groupRef.current) {
+      groupRef.current.quaternion.copy(camera.quaternion);
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={[pos.x, pos.y + height + 2, pos.z]}>
+      <Text
+        fontSize={1.5}
+        color="white"
+        anchorX="center"
+        anchorY="bottom"
+        outlineWidth={0.1}
+        outlineColor="#000000"
+      >
+        {zone.name.split(' - ')[0]}
+      </Text>
+      <Text
+        position={[0, -1.5, 0]}
+        fontSize={1.2}
+        color={getZoneColor(temp, co2, zone.status)}
+        anchorX="center"
+        outlineWidth={0.08}
+        outlineColor="#000000"
+      >
+        {temp.toFixed(1)}°F | {co2} ppm
+      </Text>
+    </group>
+  );
+}
+
 // GLB Model Component - loads the Blender-generated building model
-function GLBModel({ assets, telemetry, alerts, selectedAsset, onSelectAsset }) {
+function GLBModel({ assets, telemetry, alerts, selectedAsset, onSelectAsset, zones = [] }) {
   const { scene } = useGLTF(GLB_PATH);
   const modelRef = useRef();
   
   // Clone the scene so we can modify it
   const clonedScene = useMemo(() => {
     const clone = scene.clone(true);
+    
+    clone.scale.set(25, 25, 25);
+    
+    const box = new THREE.Box3().setFromObject(clone);
+    const center = box.getCenter(new THREE.Vector3());
+    clone.position.x -= center.x;
+    clone.position.y -= center.y;
+    clone.position.z -= center.z;
     
     // Make all meshes interactive
     clone.traverse((child) => {
@@ -784,7 +921,7 @@ function GLBModel({ assets, telemetry, alerts, selectedAsset, onSelectAsset }) {
       // Update opacity for selected items
       if (selectedAsset === asset.id) {
         mesh.material.opacity = 0.9;
-        mesh.material.emissive = new THREE.Color(0x4488ff);
+        mesh.material.emissive = new THREE.Color(0x00b368);
         mesh.material.emissiveIntensity = 0.3;
       } else {
         mesh.material.opacity = asset.type === 'zone' ? 0.5 : 0.9;
@@ -804,7 +941,8 @@ function GLBModel({ assets, telemetry, alerts, selectedAsset, onSelectAsset }) {
         mesh.material.emissiveIntensity = 0.5;
       }
     });
-  }, [clonedScene, assets, telemetry, alerts, selectedAsset]);
+    updateFloorColours(clonedScene, zones);
+  }, [clonedScene, assets, telemetry, alerts, selectedAsset, zones]);
   
   // Handle click events
   const handleClick = (event) => {
@@ -830,28 +968,14 @@ function GLBModel({ assets, telemetry, alerts, selectedAsset, onSelectAsset }) {
         const height = zone.properties?.height || 10;
         
         return (
-          <group key={zone.id} position={[pos.x, pos.y + height + 2, pos.z]}>
-            <Text
-              fontSize={1.5}
-              color="white"
-              anchorX="center"
-              anchorY="bottom"
-              outlineWidth={0.1}
-              outlineColor="#000000"
-            >
-              {zone.name.split(' - ')[0]}
-            </Text>
-            <Text
-              position={[0, -1.5, 0]}
-              fontSize={1.2}
-              color={getZoneColor(temp, co2, zone.status)}
-              anchorX="center"
-              outlineWidth={0.08}
-              outlineColor="#000000"
-            >
-              {temp.toFixed(1)}°F | {co2} ppm
-            </Text>
-          </group>
+          <BillboardLabel
+            key={zone.id}
+            zone={zone}
+            temp={temp}
+            co2={co2}
+            pos={pos}
+            height={height}
+          />
         );
       })}
     </group>
@@ -875,7 +999,7 @@ function GLBLoadingFallback() {
   );
 }
 
-function BuildingScene({ assets, telemetry, alerts, selectedAsset, onSelectAsset, useGLBModel = true }) {
+function BuildingScene({ assets, telemetry, alerts, selectedAsset, onSelectAsset, useGLBModel = true, twinZones = [] }) {
   const [glbAvailable, setGlbAvailable] = useState(false);
   const [glbError, setGlbError] = useState(false);
   
@@ -903,11 +1027,8 @@ function BuildingScene({ assets, telemetry, alerts, selectedAsset, onSelectAsset
   if (useGLBModel && glbAvailable && !glbError) {
     return (
       <group>
-        {/* Landscape - grass, roads, trees, and car parks */}
-        <Landscape />
-        
-        {/* Position GLB model - building centered at x=20, z=10 */}
-        <group position={[20, 0, 10]}>
+        {/* Position GLB model - building centered */}
+        <group position={[0, 0, 0]}>
           <Suspense fallback={<GLBLoadingFallback />}>
             <GLBModel
               assets={assets}
@@ -915,12 +1036,10 @@ function BuildingScene({ assets, telemetry, alerts, selectedAsset, onSelectAsset
               alerts={alerts}
               selectedAsset={selectedAsset}
               onSelectAsset={onSelectAsset}
+              zones={twinZones}
             />
           </Suspense>
         </group>
-        
-        {/* Subtle grid for scale reference */}
-        <gridHelper args={[200, 50, '#3a5a3a', '#2a4a2a']} position={[20, 0.005, -30]} />
       </group>
     );
   }
@@ -928,9 +1047,6 @@ function BuildingScene({ assets, telemetry, alerts, selectedAsset, onSelectAsset
   // Fallback to procedural geometry
   return (
     <group>
-      {/* Landscape - grass, roads, trees, and car parks */}
-      <Landscape />
-      
       {/* Floor plates */}
       {floors.map((floor, idx) => (
         <FloorPlate key={floor.id} floor={floor} yPosition={idx * 10} />
@@ -980,9 +1096,6 @@ function BuildingScene({ assets, telemetry, alerts, selectedAsset, onSelectAsset
           onClick={onSelectAsset}
         />
       ))}
-      
-      {/* Subtle grid for scale reference */}
-      <gridHelper args={[200, 50, '#3a5a3a', '#2a4a2a']} position={[20, 0.005, -30]} />
     </group>
   );
 }

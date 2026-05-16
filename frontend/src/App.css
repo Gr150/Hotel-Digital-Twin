@@ -1,15 +1,17 @@
 :root {
-  --bg-dark: #1a1a2e;
-  --bg-panel: #16213e;
-  --bg-card: #1f3460;
-  --accent: #0f4c75;
-  --accent-light: #3282b8;
+  --bg-dark: #0f1a14;
+  --bg-panel: #141f18;
+  --bg-card: #1a3a24;
+  --accent: #004d2e;
+  --accent-light: #00b368;
+  --accent-bright: #00e5a0;
+  --primary: #00b368;
   --text: #e8e8e8;
   --text-muted: #a0a0a0;
   --success: #4caf50;
   --warning: #ff9800;
   --error: #f44336;
-  --border: #2a3f5f;
+  --border: #1a3324;
 }
 
 .app {
@@ -30,9 +32,26 @@
   border-bottom: 1px solid var(--border);
 }
 
+.header-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
 .header h1 {
   font-size: 1.25rem;
   font-weight: 600;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.header-subtitle {
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+  margin: 0;
 }
 
 .header-info {
@@ -71,10 +90,10 @@
   border-bottom: 1px solid var(--border);
 }
 .model-status-banner.downloading {
-  background: #1a365d;
+  background: #143220;
 }
 .model-status-banner.loading {
-  background: #2d3748;
+  background: #1a3324;
 }
 .model-status-banner.error {
   background: #742a2a;
@@ -99,7 +118,7 @@
 }
 .model-progress-fill {
   height: 100%;
-  background: #63b3ed;
+  background: #00e5a0;
   border-radius: 2px;
   transition: width 0.4s ease;
 }
@@ -133,7 +152,7 @@
 /* 3D Viewer */
 .viewer {
   flex: 1;
-  background: linear-gradient(180deg, #0a0a1a 0%, #1a1a2e 100%);
+  background: linear-gradient(180deg, #0a1410 0%, #0f1a14 100%);
 }
 
 /* Right Panel */
@@ -144,6 +163,28 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.right-panel-brand {
+  padding: 0.5rem 1rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.dashboard-brand {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.dashboard-sub {
+  font-size: 0.62rem;
+  color: var(--accent-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
 }
 
 .panel-tabs {
@@ -168,7 +209,7 @@
 }
 
 .panel-tabs button.active {
-  background: var(--accent);
+  background: var(--accent-light);
   color: white;
 }
 
@@ -204,7 +245,7 @@
 }
 
 .asset-item.selected {
-  background: var(--accent);
+  background: var(--accent-light);
 }
 
 .asset-item .icon {
@@ -229,6 +270,37 @@
 .asset-item .status.alarm { background: var(--error); }
 
 /* Control Panel */
+.control-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.toggle-btn {
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.toggle-btn.active {
+  background: var(--accent-light);
+  border-color: var(--accent-light);
+  color: #fff;
+}
+
+.toggle-btn.off {
+  opacity: 0.75;
+}
+
 .control-group {
   margin-bottom: 1.5rem;
 }
@@ -382,7 +454,7 @@
 }
 
 .chat-message.user {
-  background: var(--accent);
+  background: var(--accent-light);
   margin-left: 2rem;
 }
 

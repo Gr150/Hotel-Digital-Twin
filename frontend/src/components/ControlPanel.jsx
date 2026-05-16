@@ -28,8 +28,22 @@ function ControlSlider({ control, onUpdate }) {
   );
 }
 
-function ControlPanel({ controls, selectedAsset, assets }) {
+function ControlPanel({ controls, selectedAsset, assets, zones = [], loadTwinState }) {
   const { updateControl, runSimulation, resetTwin, applyFault } = useTwinStore();
+
+  const handleLightToggle = async (zoneId) => {
+    try {
+      const response = await fetch('/api/controls/lights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zoneId, action: 'toggle' }),
+      });
+      if (!response.ok) return;
+      await loadTwinState();
+    } catch (err) {
+      console.error('Light toggle failed:', err);
+    }
+  };
   
   const handleUpdate = async (controlId, value) => {
     try {
@@ -62,6 +76,24 @@ function ControlPanel({ controls, selectedAsset, assets }) {
   
   return (
     <div>
+      {zones.length > 0 && (
+        <div className="control-group">
+          <h4>Lighting</h4>
+          {zones.map((zone) => (
+            <div key={zone.id} className="control-row">
+              <span>{zone.name}</span>
+              <button
+                type="button"
+                className={`toggle-btn ${zone.lightsOn !== false ? 'active' : 'off'}`}
+                onClick={() => handleLightToggle(zone.id)}
+              >
+                {zone.lightsOn !== false ? '💡 ON' : '⬛ OFF'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="control-group">
         <h4>{assetName}</h4>
         {displayControls.length === 0 && (

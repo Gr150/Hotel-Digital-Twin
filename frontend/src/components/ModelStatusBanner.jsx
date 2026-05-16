@@ -37,10 +37,10 @@ function ModelStatusBanner() {
             <>Loading AI model <strong>{modelAlias}</strong>…</>
           )}
           {status === 'initializing' && (
-            <>Initializing Foundry Local SDK…</>
+            <>Checking Ollama connection…</>
           )}
           {(status === 'error' || status === 'unavailable') && (
-            <>AI model unavailable — Copilot will use built-in responses</>
+            <>Ollama unavailable — Copilot will use offline rule-based replies until Ollama is running</>
           )}
         </span>
       </div>

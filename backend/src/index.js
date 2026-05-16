@@ -4,7 +4,7 @@
  * Provides REST API and WebSocket for:
  * - Twin state management
  * - Simulation stepping
- * - Foundry Local SDK integration (model download, load, chat)
+ * - Ollama-backed copilot (see routes/copilot.js)
  */
 
 import express from 'express';
@@ -16,13 +16,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { HVACSimulator } from './simulator/hvac-simulator.js';
-import { handleCopilotChat } from './services/copilot-service.js';
-import {
-  initialize as initFoundryLocal,
-  getStatus as getModelStatus,
-  onStatusChange,
-  shutdown as shutdownFoundryLocal,
-} from './services/foundry-local-service.js';
+import copilotRouter from './routes/copilot.js';
+import { createControlsRouter } from './routes/controls.js';
+
+const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,6 +70,14 @@ function saveTwinState() {
     return false;
   }
 }
+
+app.use(
+  '/api/controls',
+  createControlsRouter({
+    getTwinState: () => twinState,
+    saveTwinState,
+  })
+);
 
 /**
  * Broadcast state update to all WebSocket clients
@@ -286,49 +292,9 @@ app.get('/api/twin/explain/:id', (req, res) => {
   res.json(explanation);
 });
 
-// ============ Foundry Local (SLM) Integration ============
-
-// POST /api/copilot/chat - Chat with HVAC Copilot (Enhanced)
-app.post('/api/copilot/chat', async (req, res) => {
-  const { message, conversationHistory = [] } = req.body;
-  
-  if (!message) {
-    return res.status(400).json({ error: 'Message is required' });
-  }
-  
-  try {
-    const result = await handleCopilotChat(message, conversationHistory, twinState, simulator);
-    
-    // If action was executed and changed state, update and save
-    if (result.actionExecuted && result.actionChanges) {
-      twinState = result.actionChanges.state;
-      saveTwinState();
-      
-      // Broadcast update to WebSocket clients
-      broadcastState(wss, {
-        type: 'update',
-        data: {
-          state: twinState,
-          log: result.actionChanges.log,
-          newAlerts: result.actionChanges.newAlerts
-        }
-      });
-    }
-    
-    res.json({
-      response: result.response,
-      actionExecuted: result.actionExecuted,
-      intents: result.intents,
-      groundedIn: result.groundedIn
-    });
-  } catch (err) {
-    console.error('Copilot error:', err.message);
-    res.status(500).json({ 
-      error: 'Copilot processing failed', 
-      response: 'I encountered an error processing your request. Please try again.' 
-    });
-  }
-});
+// ============ Copilot (Ollama) + actions/suggestions ============
+// Register /action and /suggestions before mounting the copilot router
+// so they are not shadowed by the /api/copilot prefix router.
 
 // POST /api/copilot/action - Execute a specific action
 app.post('/api/copilot/action', async (req, res) => {
@@ -456,9 +422,32 @@ app.get('/api/copilot/suggestions', (req, res) => {
   res.json(suggestions.slice(0, 5)); // Return top 5 suggestions
 });
 
-// GET /api/model/status - Get Foundry Local model status
-app.get('/api/model/status', (req, res) => {
-  res.json(getModelStatus());
+app.use('/api/copilot', copilotRouter);
+
+// GET /api/model/status - Ollama reachability (for UI banner)
+app.get('/api/model/status', async (req, res) => {
+  try {
+    const r = await fetch(`${OLLAMA_URL}/api/tags`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    const names = data.models?.map((m) => m.name) || [];
+    res.json({
+      ready: true,
+      status: 'ready',
+      message: `Ollama reachable — ${names.length} model(s) installed`,
+      modelAlias: OLLAMA_MODEL,
+      downloadProgress: 100,
+    });
+  } catch {
+    res.json({
+      ready: false,
+      status: 'unavailable',
+      message: 'Ollama not reachable — start the Ollama app (ollama serve)',
+      modelAlias: OLLAMA_MODEL,
+    });
+  }
 });
 
 // ============ Server Setup ============
@@ -520,27 +509,16 @@ wss.on('connection', (ws) => {
 // Start server
 loadTwinState();
 
-// Initialize Foundry Local SDK (non-blocking – model downloads in background)
-initFoundryLocal().catch(err => {
-  console.warn('Foundry Local initialization failed (AI features will be unavailable):', err.message);
-});
-
-// Broadcast model status changes to all WebSocket clients
-onStatusChange((status) => {
-  broadcastState(wss, { type: 'model_status', data: status });
-});
-
 server.listen(PORT, () => {
   console.log(`HVAC Digital Twin Backend running on http://localhost:${PORT}`);
   console.log(`WebSocket available at ws://localhost:${PORT}/ws`);
-  console.log(`Foundry Local model: ${process.env.FOUNDRY_MODEL || 'phi-3.5-mini'}`);
+  console.log(`Ollama: ${OLLAMA_URL} (model: ${OLLAMA_MODEL})`);
 });
 
 // Graceful shutdown
-process.on('SIGINT', async () => {
+process.on('SIGINT', () => {
   console.log('\nShutting down...');
   saveTwinState();
-  await shutdownFoundryLocal();
   server.close(() => {
     process.exit(0);
   });

@@ -51,8 +51,8 @@ function AssetTreeNode({ asset, assets, relationships, selectedAsset, onSelectAs
           {IconComponent ? <IconComponent size={16} /> : fallbackEmoji}
         </span>
         <span className="name">{asset.name}</span>
-        {temp && <span style={{ fontSize: '0.7rem', marginLeft: '4px', color: '#88ccff' }}>{temp.toFixed(0)}°</span>}
-        {co2 && <span style={{ fontSize: '0.7rem', marginLeft: '4px', color: co2 > 800 ? '#ffaa00' : '#88ff88' }}>{co2}ppm</span>}
+        {temp && <span style={{ fontSize: '0.7rem', marginLeft: '4px', color: '#00b368' }}>{temp.toFixed(0)}°</span>}
+        {co2 && <span style={{ fontSize: '0.7rem', marginLeft: '4px', color: co2 > 800 ? '#ffaa00' : '#00e5a0' }}>{co2}ppm</span>}
         <span className={`status ${hasAlert ? 'warning' : asset.status}`} />
       </div>
       
